@@ -1,0 +1,78 @@
+name: BastionX Cross-Platform CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  javascript:
+    name: JavaScript (Node.js)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run JS test suite
+        run: node js/test_bastionx.js
+
+  python:
+    name: Python 3
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run Python cross-platform vector tests
+        run: python python/test_bastionx.py
+
+  cpp-linux:
+    name: C++17 (Linux GCC)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run C++17 tests
+        run: |
+          cd cpp
+          g++ -O2 -Wall -Wextra -Werror -std=c++17 BastionX.cpp test_bastionx.cpp -o test_bastionx
+          ./test_bastionx ../vectors/test_vectors.json
+
+  cpp-windows:
+    name: C++17 (Windows MSVC)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Compile and run C++17 tests (MSVC)
+        shell: cmd
+        run: |
+          cd cpp
+          cl /nologo /EHsc /O2 /W4 /std:c++17 BastionX.cpp test_bastionx.cpp /Fe:test_bastionx.exe
+          test_bastionx.exe ..\vectors\test_vectors.json
+
+  go:
+    name: Go
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - name: Run Go cross-platform vector tests
+        run: |
+          cd go
+          go test -v ./...
+
+  rust:
+    name: Rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Rust cross-platform vector tests
+        run: |
+          cd rust
+          cargo test -- --nocapture
