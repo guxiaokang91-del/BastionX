@@ -187,10 +187,15 @@ static zend_op_array* bx_compile_file(zend_file_handle* file_handle, int type) {
         return nullptr;
     }
 
-    // Prepare source for zend_compile_string (which expects PHP code without leading <?php)
+    // Compile decrypted PHP source directly from memory
+#if PHP_VERSION_ID >= 80200
+    zend_string* zcode = zend_string_init(reinterpret_cast<const char*>(plain.data()), outLen, 0);
+    if (!plain.empty()) BastionX_SecureZero(plain.data(), plain.size());
+    zend_op_array* op_array = zend_compile_string(zcode, fname, ZEND_COMPILE_POSITION_AT_SHEBANG);
+#else
     size_t offset = 0;
     if (outLen >= 3 && plain[0] == 0xEF && plain[1] == 0xBB && plain[2] == 0xBF) {
-        offset = 3; // Skip UTF-8 BOM
+        offset = 3;
     }
     std::string code;
     if (outLen - offset >= 5 && std::memcmp(plain.data() + offset, "<?php", 5) == 0 &&
@@ -203,15 +208,9 @@ static zend_op_array* bx_compile_file(zend_file_handle* file_handle, int type) {
         code.append("?>");
         code.append(reinterpret_cast<const char*>(plain.data() + offset), outLen - offset);
     }
-
     if (!plain.empty()) BastionX_SecureZero(plain.data(), plain.size());
-
     zend_string* zcode = zend_string_init(code.data(), code.size(), 0);
-    BastionX_SecureZero(&code[0], code.size());
-
-#if PHP_VERSION_ID >= 80200
-    zend_op_array* op_array = zend_compile_string(zcode, fname, ZEND_COMPILE_POSITION_AT_OPEN_TAG);
-#else
+    if (!code.empty()) BastionX_SecureZero(&code[0], code.size());
     zend_op_array* op_array = zend_compile_string(zcode, fname);
 #endif
 
