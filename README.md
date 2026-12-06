@@ -11,6 +11,8 @@ BastionX v2.0 是在开源算法库 [Bastion 棱堡](https://github.com/fzxx/Bas
 - `cpp/BastionX.h`, `cpp/BastionX.cpp` — 零依赖 C++17 跨平台实现（Windows/Linux/macOS）
 - `go/bastionx/bastionx.go` — 零依赖 Go 实现
 - `rust/src/lib.rs` — 零依赖 Rust 实现
+- `php/BastionX.php` — 零依赖纯 PHP 7.4+/8.x 业务数据加解密实现
+- `php-loader/` — PHP 8.x 源码文件加密工具（`bxphp_encrypt.php`）+ C++ 内存解密执行扩展（`bastionx_loader.so`）
 
 ## 核心安全增强
 

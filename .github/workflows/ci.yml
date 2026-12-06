@@ -76,3 +76,76 @@ jobs:
         run: |
           cd rust
           cargo test -- --nocapture
+
+  php:
+    name: PHP 8 (Pure Library)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run PHP cross-platform vector tests
+        run: php php/test_bastionx.php
+
+  php-loader:
+    name: PHP 8 Loader Extension (C++ Source Encryption)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install php-dev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y php-dev
+      - name: Build bastionx_loader.so via phpize
+        run: |
+          cd php-loader
+          phpize
+          ./configure --enable-bastionx_loader
+          make -j$(nproc)
+      - name: End-to-end encrypted PHP execution, tamper & expiry tests
+        run: |
+          set -euo pipefail
+          KEY=$(php php-loader/bxphp_encrypt.php --genkey)
+          mkdir -p /tmp/bxphp_test
+          cat > /tmp/bxphp_test/helper.php << 'EOF'
+          <?php
+          declare(strict_types=1);
+          function bx_secret_calc(int $a, int $b): int { return $a * $b + 42; }
+          EOF
+          cat > /tmp/bxphp_test/main.php << 'EOF'
+          <?php
+          declare(strict_types=1);
+          require_once __DIR__ . '/helper_enc.php';
+          echo "BXPHP2_OK:" . bx_secret_calc(6, 7) . "\n";
+          EOF
+          php php-loader/bxphp_encrypt.php --in=/tmp/bxphp_test/helper.php --out=/tmp/bxphp_test/helper_enc.php --key="$KEY"
+          php php-loader/bxphp_encrypt.php --in=/tmp/bxphp_test/main.php --out=/tmp/bxphp_test/main_enc.php --key="$KEY"
+
+          # 1. Without extension -> stub message
+          NO_EXT=$(php /tmp/bxphp_test/main_enc.php)
+          echo "Without extension: $NO_EXT"
+          test "$NO_EXT" = "BastionX Loader extension required."
+
+          # 2. With extension -> transparent execution of both main_enc.php and required helper_enc.php
+          WITH_EXT=$(php -d extension=$PWD/php-loader/modules/bastionx_loader.so -d bastionx_loader.key="$KEY" /tmp/bxphp_test/main_enc.php)
+          echo "With extension: $WITH_EXT"
+          test "$WITH_EXT" = "BXPHP2_OK:84"
+
+          # 3. Tampered file -> must fail
+          cp /tmp/bxphp_test/main_enc.php /tmp/bxphp_test/tampered.php
+          python3 -c '
+          p = "/tmp/bxphp_test/tampered.php"
+          b = bytearray(open(p, "rb").read())
+          b[-1] ^= 0x01
+          open(p, "wb").write(b)
+          '
+          if php -d extension=$PWD/php-loader/modules/bastionx_loader.so -d bastionx_loader.key="$KEY" /tmp/bxphp_test/tampered.php; then
+            echo "ERROR: tampered file should have failed"
+            exit 1
+          fi
+
+          # 4. Expired file -> must fail
+          php php-loader/bxphp_encrypt.php --in=/tmp/bxphp_test/main.php --out=/tmp/bxphp_test/expired.php --key="$KEY" --expire=1000000000
+          if php -d extension=$PWD/php-loader/modules/bastionx_loader.so -d bastionx_loader.key="$KEY" /tmp/bxphp_test/expired.php; then
+            echo "ERROR: expired file should have failed"
+            exit 1
+          fi
+          echo "[PHP-Loader] All end-to-end source encryption tests PASSED!"
