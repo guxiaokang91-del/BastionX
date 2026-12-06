@@ -1008,14 +1008,16 @@ int BastionX_AEADSIVOpen(const uint8_t* key, size_t keyLen,
     std::vector<uint8_t> pt(ctLen);
     int rc = BastionX_CTRCrypt(encKey, KEY_SIZE, tag, NONCE_SIZE, ctWithTag, ctLen, pt.data(), ctLen);
     if (rc == OK) {
-        std::vector<uint8_t> macIn(KEY_SIZE + nonceLen + adLen + ctLen + 16);
-        size_t pos = 0;
-        std::memcpy(macIn.data() + pos, commitKey, KEY_SIZE); pos += KEY_SIZE;
-        std::memcpy(macIn.data() + pos, nonce, nonceLen); pos += nonceLen;
-        if (adLen > 0) { std::memcpy(macIn.data() + pos, ad, adLen); pos += adLen; }
-        if (ctLen > 0) { std::memcpy(macIn.data() + pos, pt.data(), ctLen); pos += ctLen; }
-        writeU64LE(macIn.data() + pos, static_cast<uint64_t>(adLen)); pos += 8;
-        writeU64LE(macIn.data() + pos, static_cast<uint64_t>(ctLen)); pos += 8;
+        std::vector<uint8_t> macIn;
+        macIn.reserve(KEY_SIZE + nonceLen + adLen + ctLen + 16);
+        macIn.insert(macIn.end(), commitKey, commitKey + KEY_SIZE);
+        macIn.insert(macIn.end(), nonce, nonce + nonceLen);
+        if (adLen > 0) macIn.insert(macIn.end(), ad, ad + adLen);
+        if (ctLen > 0) macIn.insert(macIn.end(), pt.begin(), pt.end());
+        uint8_t lens[16];
+        writeU64LE(lens, static_cast<uint64_t>(adLen));
+        writeU64LE(lens + 8, static_cast<uint64_t>(ctLen));
+        macIn.insert(macIn.end(), lens, lens + 16);
         BastionX_HMAC(sivKey, KEY_SIZE, macIn.data(), macIn.size(), expected);
         int ok = BastionX_ConstantTimeCompare(tag, expected, TAG_SIZE);
         BastionX_SecureZero(macIn.data(), macIn.size());
